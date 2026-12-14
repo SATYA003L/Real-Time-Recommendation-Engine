@@ -1,6 +1,6 @@
 # Leakage-Aware Two-Stage Recommendation System
 
-English | [中文](docs/README_ZH.md)
+English | [中文](.github/README_ZH.md)
 
 [![CI](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml/badge.svg)](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml)
 [Runtime release](https://github.com/cez0729/two-stage-recommendation-system/releases/tag/recsys_phase6_content_v1)
@@ -103,10 +103,9 @@ ranker adds `content_score` and `content_rank` for a total of 18.
 | `src/recsys/serving` | API, cache, feedback, metrics, version resolution |
 | `configs` | Reproducible experiment and serving configuration |
 | `tests` | Unit, smoke, API, and leakage checks |
-| `results` | Compact machine-readable research evidence |
-| [docs](docs/research.md) | Experiment guide, research archive, and serving instructions |
+| [results](results/README.md) | Experiment guide, research archive, and metrics |
 | `deploy/monitoring` | Prometheus and Grafana configuration |
-| `deploy` | Ubuntu VM deployment instructions |
+| [deploy](deploy/README.md) | Docker, API serving, and Ubuntu VM deployment |
 
 ## Data
 
@@ -148,6 +147,6 @@ random seeds and test whether blending GRU and mean-pooling scores restores
 coverage without sacrificing recall.
 
 See [the full Chinese research report](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/final_research_report_zh.md) and
-[the serving guide](docs/serving.md) for implementation and evaluation detail.
+[the serving guide](deploy/serving.md) for implementation and evaluation detail.
 For a candid comparison with stronger research and industry recommender
 projects, see the [reviewer audit](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/reviewer_audit_en.md).

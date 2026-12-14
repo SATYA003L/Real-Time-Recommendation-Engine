@@ -3,7 +3,7 @@
 These files separate model selection, frozen test evaluation, retrieval
 ablations, and serving. Paths are relative to the repository root.
 
-The [cross-category experiments](../docs/research.md) use separate settings.
+The [cross-category experiments](../results/README.md) use separate settings.
 `data_musical_instruments.yaml` downloads the second category, `replication/`
 reuses the original protocol there, and `sequence/` compares mean and GRU
 history encoders on Video Games. Original defaults and serving versions remain
@@ -21,12 +21,12 @@ the same. `scripts/benchmark_scaling.py` runs the separate worker/catalog study.
 | `ranker_content.yaml` | Content-aware ranking, 18 ranking features | `python -m recsys.ranking.pipeline --config configs/ranker_content.yaml` |
 | `content_retrieval.yaml` | Matched channel ablation and global-cutoff parameters | `python scripts/run_content_retrieval.py` |
 | `serving.yaml` | Baseline serving, with optional promoted-version pointer | Default API configuration |
-| `serving_content.yaml` | Frozen content-serving version | [Run the demo](../docs/serving.md) |
+| `serving_content.yaml` | Frozen content-serving version | [Run the demo](../deploy/serving.md) |
 
 Training and evaluation commands can write artifacts and result files. They
 are experiment entry points, not prerequisites for reading the published
 results or running unit tests. For the frozen demo, restore the
-[release bundle](../docs/serving.md) and use the serving configuration.
+[release bundle](../deploy/serving.md) and use the serving configuration.
 
 ## Candidate budgets
 
@@ -54,4 +54,4 @@ methods rather than a checkpoint exposed to later interactions.
 
 Historical `phase6` output paths and version names are retained to keep existing
 metrics and released artifacts traceable. See the
-[experiment guide](../docs/research.md) for details.
+[experiment guide](../results/README.md) for details.

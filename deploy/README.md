@@ -1,7 +1,8 @@
 # Single-VM Deployment
 
 Run the baseline API, Redis, Prometheus and Grafana on one Ubuntu VM.
-For the content-aware release, follow the [serving guide](../docs/serving.md).
+For the content-aware release, follow the [serving guide](serving.md).
+The [environment example](.env.example) lists settings for running the API locally.
 
 For provider selection, pricing, asset upload, and SSH tunnel commands, see
 [`CLOUD_VM_GUIDE.md`](CLOUD_VM_GUIDE.md). The recommended first target is an x86 AWS

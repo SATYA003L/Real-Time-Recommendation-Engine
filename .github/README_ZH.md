@@ -1,6 +1,6 @@
 # 两阶段推荐系统
 
-[English](../README.md) · [实验设计](research.md) · [运行服务](serving.md)
+[English](../README.md) · [实验设计](../results/README.md) · [运行服务](../deploy/serving.md)
 
 当一件商品还没有多少用户评价时，能否借助商品描述把它推荐给感兴趣的人？本项目使用 Amazon Reviews 2018 的电子游戏和乐器数据研究这个问题。
 
