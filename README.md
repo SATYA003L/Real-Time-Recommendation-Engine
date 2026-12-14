@@ -1,6 +1,6 @@
 # Leakage-Aware Two-Stage Recommendation System
 
-English | [中文](README_ZH.md)
+English | [中文](docs/README_ZH.md)
 
 [![CI](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml/badge.svg)](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml)
 [Runtime release](https://github.com/cez0729/two-stage-recommendation-system/releases/tag/recsys_phase6_content_v1)
@@ -37,12 +37,12 @@ comparison is supported by a 95% bootstrap interval and an exact McNemar test.
 - Do retrieval gains hold at the same final candidate budget and under global time cutoffs?
 - Does the deployed ranking path reproduce offline recommendations?
 
-See the [research notes and evidence map](reports/research_notes_en.md) for the
+See the [research notes and evidence map](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/research_notes_en.md) for the
 failed baseline, controlled comparisons, method references, and limitations.
 
 ## Extension evidence
 
-The [extension study](reports/extension_study_en.md) adds a second category,
+The [extension study](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/extension_study_en.md) adds a second category,
 an ordered-history encoder comparison, and serving/index scaling measurements.
 
 | New experiment | Result and boundary |
@@ -110,8 +110,8 @@ the frozen baseline V1 test result is reported separately as 21.00%.
 | `configs` | Reproducible experiment and serving configuration |
 | `tests` | Unit, smoke, API, and leakage checks |
 | `results` | Compact machine-readable research evidence |
-| `reports` | Full Chinese research report and supporting analysis |
-| `monitoring` | Prometheus and Grafana configuration |
+| [docs](docs/research.md) | Experiment guide, research archive, and serving instructions |
+| `deploy/monitoring` | Prometheus and Grafana configuration |
 | `deploy` | Ubuntu VM deployment instructions |
 
 ## Quick Verification
@@ -185,7 +185,7 @@ are not impressions, clicks, or purchases.
 - SQLite and anonymous Grafana access are appropriate for a demo, not a
   multi-tenant production platform.
 
-See [the full Chinese research report](reports/final_research_report_zh.md) and
-[the serving guide](README_SERVING.md) for implementation and evaluation detail.
+See [the full Chinese research report](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/final_research_report_zh.md) and
+[the serving guide](docs/serving.md) for implementation and evaluation detail.
 For a candid comparison with stronger research and industry recommender
-projects, see the [reviewer audit](reports/reviewer_audit_en.md).
+projects, see the [reviewer audit](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/reviewer_audit_en.md).

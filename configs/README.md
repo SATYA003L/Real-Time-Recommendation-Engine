@@ -3,7 +3,7 @@
 These files separate model selection, frozen test evaluation, retrieval
 ablations, and serving. Paths are relative to the repository root.
 
-The [extension study](../reports/extension_study_en.md) adds isolated settings:
+The [cross-category experiments](../docs/research.md) use separate settings.
 `data_musical_instruments.yaml` downloads the second category, `replication/`
 reuses the original protocol there, and `sequence/` compares mean and GRU
 history encoders on Video Games. Original defaults and serving versions remain
@@ -26,7 +26,7 @@ the same. `scripts/benchmark_scaling.py` runs the separate worker/catalog study.
 Training and evaluation commands can write artifacts and result files. They
 are experiment entry points, not prerequisites for reading the published
 results or running unit tests. For the frozen demo, restore the
-[release bundle](../artifacts/README.md) and use the serving configuration.
+[release bundle](../docs/serving.md) and use the serving configuration.
 
 ## Candidate budgets
 
@@ -54,4 +54,4 @@ methods rather than a checkpoint exposed to later interactions.
 
 Historical `phase6` output paths and version names are retained to keep existing
 metrics and released artifacts traceable. See the
-[research evidence map](../reports/research_notes_en.md) for interpretation.
+[experiment guide](../docs/research.md) for details.

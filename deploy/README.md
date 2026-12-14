@@ -1,7 +1,7 @@
 # Single-VM Deployment
 
-This is an executable Docker Compose deployment asset for one Ubuntu VM (AWS EC2 or
-GCP Compute Engine). It is not a claim that a remote instance has been deployed.
+Run the baseline API, Redis, Prometheus and Grafana on one Ubuntu VM.
+For the content-aware release, follow the [serving guide](../docs/serving.md).
 
 For provider selection, pricing, asset upload, and SSH tunnel commands, see
 [`CLOUD_VM_GUIDE.md`](CLOUD_VM_GUIDE.md). The recommended first target is an x86 AWS
@@ -36,11 +36,6 @@ Endpoints are `/health`, `/recommend/<user_id>`, `/events`, and `/metrics?format
 Prometheus is on port 9090 and Grafana is on port 3000. Put an authenticated reverse
 proxy in front of these ports before exposing them to the public internet.
 
-## Operational limits
+## Scaling
 
-The 2026-09-01 local rerun measured P50 26.59 ms, P95 30.48 ms, and 37.24 QPS with
-the 200-candidate pool unchanged. A 20-user direct profile measured P95 31.69 ms and
-identified feature construction as 57.64% of mean pipeline latency. These are local
-measurements, not a production SLA. No production traffic, online A/B lift, CTR,
-conversion, or GMV claim is made. Docker deployment must be verified on the target VM
-and recorded separately.
+Use `scripts/benchmark_scaling.py` to compare worker counts and catalog sizes.
