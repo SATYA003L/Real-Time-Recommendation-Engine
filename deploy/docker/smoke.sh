@@ -3,7 +3,7 @@ set -euo pipefail
 
 KNOWN_USER="${KNOWN_USER:-A0266076X6KPZ6CCHGVS}"
 UNKNOWN_USER="${UNKNOWN_USER:-__unknown_smoke_user__}"
-COMPOSE=(docker compose)
+COMPOSE=(docker compose --project-directory . -f deploy/docker/compose.yaml)
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "BLOCKED: Docker CLI unavailable" >&2

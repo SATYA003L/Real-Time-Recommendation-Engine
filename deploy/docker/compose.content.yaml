@@ -8,7 +8,9 @@ services:
       retries: 10
 
   api:
-    build: .
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
     environment:
       RECSYS_CONFIG: configs/serving_content.yaml
       REDIS_URL: redis://redis:6379/0

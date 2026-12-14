@@ -18,7 +18,7 @@ On Linux, use `sha256sum -c recsys_phase6_content_v1_runtime.zip.sha256 && unzip
 ## Start and verify
 
 ```bash
-docker compose -p recsys-content -f docker-compose.content.yml up -d --build
+docker compose --project-directory . -p recsys-content -f deploy/docker/compose.content.yaml up -d --build
 curl http://127.0.0.1:8001/health
 curl 'http://127.0.0.1:8001/recommend/A0266076X6KPZ6CCHGVS?k=10'
 ```
@@ -32,7 +32,7 @@ The ranker reads features in the order stored in the model. `ranker_phase6_conte
 - `GET /recommend/{user_id}` returns ranked items. Redis keys include the model version, user and requested list length.
 - `GET /metrics?format=prometheus` exposes stage timings and cache activity.
 - `POST /events` records demo feedback in SQLite. Keep `simulated=true` and export events with `python scripts/export_feedback.py --output runs/feedback.jsonl`.
-- Stop the stack with `docker compose -p recsys-content -f docker-compose.content.yml down`.
+- Stop the stack with `docker compose --project-directory . -p recsys-content -f deploy/docker/compose.content.yaml down`.
 
 ## Reproduce a version
 

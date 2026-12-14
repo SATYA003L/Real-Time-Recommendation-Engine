@@ -40,10 +40,10 @@ echo "[3/6] Installing and starting the recommendation stack"
 set -Eeuo pipefail
 
 on_error() {
-  if [[ -f /opt/recsys/docker-compose.yml ]]; then
+  if [[ -f /opt/recsys/deploy/docker/compose.yaml ]]; then
     cd /opt/recsys
-    sudo docker compose ps || true
-    sudo docker compose logs --tail=120 || true
+    sudo docker compose --project-directory . -f deploy/docker/compose.yaml ps || true
+    sudo docker compose --project-directory . -f deploy/docker/compose.yaml logs --tail=120 || true
   fi
 }
 trap on_error ERR
@@ -64,8 +64,8 @@ sudo tar -xzf /tmp/recsys-deploy.tar.gz -C /opt/recsys
 sudo chown -R ubuntu:ubuntu /opt/recsys
 cd /opt/recsys
 sudo bash deploy/bootstrap.sh
-sudo bash scripts/docker_smoke.sh
-sudo docker compose up -d
+sudo bash deploy/docker/smoke.sh
+sudo docker compose --project-directory . -f deploy/docker/compose.yaml up -d
 
 for attempt in $(seq 1 30); do
   if curl -fsS http://127.0.0.1:8000/health >/tmp/recsys-health.json; then
@@ -83,7 +83,7 @@ grep -q 'recsys_baseline_v1' /tmp/recsys-health.json
 grep -q 'request_id' /tmp/recsys-known.json
 grep -q 'fallback' /tmp/recsys-unknown.json
 
-sudo docker compose ps
+sudo docker compose --project-directory . -f deploy/docker/compose.yaml ps
 cat /tmp/recsys-health.json
 echo
 echo 'REMOTE_DEPLOYMENT_OK'

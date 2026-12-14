@@ -40,9 +40,8 @@ scp -r .\artifacts ubuntu@<VM_PUBLIC_IP>:/opt/recsys/
 
 ```bash
 cd /opt/recsys
-chmod +x deploy/bootstrap.sh scripts/docker_smoke.sh
+chmod +x deploy/bootstrap.sh
 ./deploy/bootstrap.sh
-./scripts/docker_smoke.sh
 curl -f http://127.0.0.1:8000/health
 ```
 
@@ -65,6 +64,6 @@ ARM 实例。本项目在本机做了 PyPI 兼容性探测：`faiss-cpu` 有 ARM
 ## 费用和安全
 
 - 先设置云厂商预算告警；不要把银行卡、Access Key、SSH 私钥提交到仓库。
-- 测试完成后执行 `docker compose down`。项目不再需要在线展示时，应在云控制台删除实例；
+- 测试完成后执行 `docker compose --project-directory . -f deploy/docker/compose.yaml down`。项目不再需要在线展示时，应在云控制台删除实例；
   仅停止实例不会停止 Lightsail 计费。
 - 本项目没有真实线上流量、CTR、转化率或 GMV 结论；云主机只用于展示可运行的工程闭环。

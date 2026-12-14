@@ -7,6 +7,13 @@ For provider selection, pricing, asset upload, and SSH tunnel commands, see
 [`CLOUD_VM_GUIDE.md`](CLOUD_VM_GUIDE.md). The recommended first target is an x86 AWS
 Lightsail Linux instance because the repository depends on PyTorch and FAISS.
 
+Run commands from the repository root. Both stacks share the [Dockerfile](docker/Dockerfile).
+
+| Stack | Configuration | API port |
+| --- | --- | --- |
+| Baseline with monitoring | [Compose](docker/compose.yaml) | 8000 |
+| Content demo (`make demo`) | [Compose](docker/compose.content.yaml) | 8001 |
+
 ## Prerequisites
 
 - Ubuntu 22.04+ VM with at least 4 GB RAM and a security group/firewall allowing TCP 8000.
@@ -27,10 +34,11 @@ starts API, Redis, Prometheus, and Grafana. It prints local health URLs after st
 ## Verify and stop
 
 ```bash
-./scripts/docker_smoke.sh
-docker compose ps
-docker compose down
+docker compose --project-directory . -f deploy/docker/compose.yaml ps
+docker compose --project-directory . -f deploy/docker/compose.yaml down
 ```
+
+For a separate smoke test, run `bash deploy/docker/smoke.sh`. It shuts down the baseline stack on exit.
 
 Endpoints are `/health`, `/recommend/<user_id>`, `/events`, and `/metrics?format=prometheus`.
 Prometheus is on port 9090 and Grafana is on port 3000. Put an authenticated reverse

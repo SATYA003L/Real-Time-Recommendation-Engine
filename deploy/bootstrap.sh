@@ -26,7 +26,7 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
 fi
 
 docker compose version >/dev/null
-docker compose up -d --build
+docker compose --project-directory . -f deploy/docker/compose.yaml up -d --build
 echo "API: http://127.0.0.1:8000/health"
 echo "Prometheus: http://127.0.0.1:9090"
 echo "Grafana: http://127.0.0.1:3000"

@@ -33,11 +33,16 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Compose
+        run: |
+          docker compose --project-directory . -f deploy/docker/compose.yaml config --quiet
+          docker compose --project-directory . -p recsys-content -f deploy/docker/compose.content.yaml config --quiet
       - uses: docker/setup-buildx-action@v3
       - name: Build API image
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: deploy/docker/Dockerfile
           push: false
           tags: two-stage-recsys:ci
           cache-from: type=gha

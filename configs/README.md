@@ -21,7 +21,7 @@ the same. `scripts/benchmark_scaling.py` runs the separate worker/catalog study.
 | `ranker_content.yaml` | Content-aware ranking, 18 ranking features | `python -m recsys.ranking.pipeline --config configs/ranker_content.yaml` |
 | `content_retrieval.yaml` | Matched channel ablation and global-cutoff parameters | `python scripts/run_content_retrieval.py` |
 | `serving.yaml` | Baseline serving, with optional promoted-version pointer | Default API configuration |
-| `serving_content.yaml` | Frozen content-serving version | `docker compose -p recsys-content -f docker-compose.content.yml up -d --build` |
+| `serving_content.yaml` | Frozen content-serving version | [Run the demo](../docs/serving.md) |
 
 Training and evaluation commands can write artifacts and result files. They
 are experiment entry points, not prerequisites for reading the published
