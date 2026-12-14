@@ -5,6 +5,7 @@ English | [中文](README_ZH.md)
 [![CI](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml/badge.svg)](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml)
 [Runtime release](https://github.com/cez0729/two-stage-recommendation-system/releases/tag/recsys_phase6_content_v1)
 
+This project was originally developed in Java and subsequently reimplemented in Python. The current repository contains the Python implementation.
 An end-to-end recommendation research prototype built on 197,597 temporally
 split Amazon Video Games interactions. It combines collaborative, neural, and
 content retrieval with LambdaRank, then serves the frozen pipeline through a
