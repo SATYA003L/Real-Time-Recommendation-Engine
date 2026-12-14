@@ -51,10 +51,6 @@ an ordered-history encoder comparison, and serving/index scaling measurements.
 | Fresh mean vs GRU history encoder | Video Games Recall@100: 9.39% → 10.19%; coverage@10 falls from 73.40% to 48.67%; one seed |
 | 1 vs 4 serving processes, concurrency 20 | Median 19.04 → 35.11 QPS; 3,600/3,600 requests succeed; summed RSS increases about 4x |
 
-Final ranking gains on the second category remain statistically inconclusive.
-The million-vector test measures synthetic index cost only. Released serving
-models and the original results above remain unchanged.
-
 ## Architecture
 
 ```mermaid
@@ -80,9 +76,7 @@ The Content-aware serving version is `recsys_phase6_content_v1`. The original
 `recsys_baseline_v1` remains an immutable rollback snapshot.
 
 The frozen three-channel baseline uses 16 ranking features; the content-aware
-ranker adds `content_score` and `content_rank` for a total of 18. The 20.65%
-three-channel result is the matched baseline for the content ablation, while
-the frozen baseline V1 test result is reported separately as 21.00%.
+ranker adds `content_score` and `content_rank` for a total of 18.
 
 ## Research Design
 
@@ -114,42 +108,6 @@ the frozen baseline V1 test result is reported separately as 21.00%.
 | `deploy/monitoring` | Prometheus and Grafana configuration |
 | `deploy` | Ubuntu VM deployment instructions |
 
-## Quick Verification
-
-Python 3.11 or newer is required.
-
-```bash
-python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2,<3"
-python -m pip install -e ".[dev]"
-python -m ruff check .
-python -m pytest -q
-```
-
-The tests use synthetic fixtures and do not require the Amazon dataset or model
-artifacts.
-
-## Run the Frozen Demo
-
-Large data and model binaries are deliberately excluded from Git history. A
-runtime bundle can be attached to the GitHub Release for
-`recsys_phase6_content_v1`. Extract that archive into the repository root, then:
-
-```bash
-docker compose --project-directory . -p recsys-content -f deploy/docker/compose.content.yaml up -d --build
-curl http://127.0.0.1:8001/health
-curl "http://127.0.0.1:8001/recommend/A0266076X6KPZ6CCHGVS?k=10"
-curl "http://127.0.0.1:8001/recommend/unknown-user?k=5"
-```
-
-Expected health version: `recsys_phase6_content_v1`. Unknown users use a
-deterministic popularity fallback. `k` is restricted to 1 through 50.
-
-Build the release bundle from a fully trained local workspace with:
-
-```bash
-python scripts/package_github_release.py
-```
-
 ## Data
 
 The formal experiment uses the public UCSD McAuley Lab Amazon Reviews 2018
@@ -175,15 +133,19 @@ are not impressions, clicks, or purchases.
   at budgets 50/100/200/400. At the current catalog size, the 200-candidate budget is a
   reasonable accuracy/latency operating point; the sweep is host-specific, not a capacity claim.
 
-## Limitations
+## Findings and Next Experiments
 
-- Public review data has no exposure logs, online CTR/CVR, purchases, or A/B
-  tests, so no commercial lift is claimed.
-- Static metadata availability time cannot be independently reconstructed.
-- The content channel is interpretable TF-IDF plus score-level RRF, not a jointly
-  trained hybrid item tower.
-- SQLite and anonymous Grafana access are appropriate for a demo, not a
-  multi-tenant production platform.
+**Which new items does text search miss?** TF-IDF retrieved the held-out item
+in only one out of seven [strict cold-start cases](results/video_games_2018/phase6/content_experiment.json).
+I plan to group these cases by how much product text is available, then compare
+TF-IDF with sentence embeddings at the same retrieval budget.
+
+**Can the GRU retain its recall gain while covering more of the catalog?**
+In the [Video Games comparison](results/video_games_2018/sequence/paired_comparison.json),
+the GRU improved Recall@100, but its top ten recommendations across users
+covered less than half the catalog. I'll repeat the comparison across several
+random seeds and test whether blending GRU and mean-pooling scores restores
+coverage without sacrificing recall.
 
 See [the full Chinese research report](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/final_research_report_zh.md) and
 [the serving guide](docs/serving.md) for implementation and evaluation detail.
