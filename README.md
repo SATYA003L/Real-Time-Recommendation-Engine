@@ -1,152 +1,178 @@
-# Leakage-Aware Two-Stage Recommendation System
 
-English | [中文](.github/README_ZH.md)
+# Real-Time Recommendation Engine
 
-[![CI](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml/badge.svg)](https://github.com/cez0729/two-stage-recommendation-system/actions/workflows/ci.yml)
-[Runtime release](https://github.com/cez0729/two-stage-recommendation-system/releases/tag/recsys_phase6_content_v1)
+### A Leakage-Aware Two-Stage Recommendation System
 
-This project was originally developed in Java and subsequently reimplemented in Python. The current repository contains the Python implementation.
-An end-to-end recommendation research prototype built on 197,597 temporally
-split Amazon Video Games interactions. It combines collaborative, neural, and
-content retrieval with LambdaRank, then serves the frozen pipeline through a
-versioned FastAPI/Redis/Docker stack.
+A machine learning recommendation engine designed to generate personalized recommendations using neural retrieval, collaborative filtering, content-based retrieval, and learning-to-rank techniques.
 
-The project focuses on reproducible offline evaluation, leakage-aware feature construction, cold-start retrieval, and consistency between offline ranking and online serving.
+This project explores how large product catalogues can be searched efficiently and how relevant items can be ranked for individual users through a two-stage recommendation architecture.
 
-## Highlights
+> **Project status:** Open-source foundation integrated for study and further development. Independent implementation changes and performance improvements will be documented as they are completed.
 
-| Result | Evidence |
-| --- | ---: |
-| Evaluated users / items | 19,621 / 14,391 |
-| Four-channel test Candidate Recall@200 | 24.20% |
-| Matched three-channel baseline (content ablation) | 20.65% |
-| Strict-cold test Recall@100 | Content 14.29%, Two-Tower 0% |
-| Strict-cold test users | 721 |
-| Content-aware validation NDCG@10| LambdaRank 3.85%, RRF order 3.19% |
-| Offline/serving Top-10 parity | 20/20 users |
-| Automated checks | Unit/API tests, Ruff, and Docker build in CI |
+## Problem Statement
 
-The fixed candidate budget remains 200. The content gain therefore comes from
-better candidate composition rather than retrieving more items. The strict-cold
-comparison is supported by a 95% bootstrap interval and an exact McNemar test.
+Modern platforms such as Amazon, Netflix, and Spotify operate with large catalogues and diverse user preferences.
 
-## Questions investigated
+Recommending relevant items to every user presents several challenges:
 
-- Why did the first Two-Tower model retrieve fewer relevant items than Popularity?
-- Can item metadata recover targets with no retrieval-training interactions?
-- Do retrieval gains hold at the same final candidate budget and under global time cutoffs?
-- Does the deployed ranking path reproduce offline recommendations?
+- Searching through large item catalogues efficiently.
+- Understanding individual user preferences.
+- Handling new items with limited interaction history.
+- Ranking retrieved candidates accurately.
+- Maintaining consistency between offline model evaluation and online serving.
 
-See the [research notes and evidence map](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/research_notes_en.md) for the
-failed baseline, controlled comparisons, method references, and limitations.
+This project explores a scalable recommendation pipeline that addresses these challenges through multiple retrieval strategies and a machine learning ranking model.
 
-## Extension evidence
+## Proposed Solution
 
-The [extension study](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/extension_study_en.md) adds a second category,
-an ordered-history encoder comparison, and serving/index scaling measurements.
+The system follows a two-stage recommendation architecture.
 
-| New experiment | Result and boundary |
-| --- | --- |
-| Musical Instruments, 9,249 test users | Matched Candidate Recall@200: 17.29% → 19.68%; paired 95% gain interval +1.92 to +2.87 points |
-| Fresh mean vs GRU history encoder | Video Games Recall@100: 9.39% → 10.19%; coverage@10 falls from 73.40% to 48.67%; one seed |
-| 1 vs 4 serving processes, concurrency 20 | Median 19.04 → 35.11 QPS; 3,600/3,600 requests succeed; summed RSS increases about 4x |
+**Stage 1: Candidate Retrieval**
 
-## Architecture
+Multiple retrieval techniques identify potentially relevant items from the catalogue:
+
+- Two-Tower Neural Network
+- FAISS similarity search
+- Item Collaborative Filtering
+- Popularity-Based Retrieval
+- TF-IDF Content-Based Retrieval
+
+**Stage 2: Candidate Ranking**
+
+The retrieved candidates are combined, processed through feature engineering, and ranked using LightGBM LambdaRank.
+
+The system returns the top-K recommendations for a user.
+
+## System Architecture
 
 ```mermaid
-flowchart LR
-    U[User history] --> TT[Two-Tower + FAISS]
-    U --> CF[ItemCF]
-    U --> POP[Popularity]
-    U --> CT[TF-IDF content]
-    TT --> RRF[RRF fusion and deduplication]
-    CF --> RRF
-    POP --> RRF
-    CT --> RRF
-    RRF --> C[200 candidates]
-    C --> F[Model-declared 16 or 18 features]
-    F --> L[LightGBM LambdaRank]
-    L --> API[FastAPI Top-K API]
-    API --> REDIS[Redis cache]
-    API --> OBS[Prometheus and Grafana]
-    API --> FB[SQLite feedback log]
+flowchart TD
+    A[User Interaction History]
+
+    A --> B[Two-Tower Model]
+    A --> C[Item Collaborative Filtering]
+    A --> D[Popularity Retrieval]
+    A --> E[TF-IDF Content Retrieval]
+
+    B --> F[FAISS Similarity Search]
+    F --> G[Candidate Fusion]
+
+    C --> G
+    D --> G
+    E --> G
+
+    G --> H[RRF Fusion and Deduplication]
+    H --> I[Top 200 Candidates]
+    I --> J[Feature Engineering]
+    J --> K[LightGBM LambdaRank]
+    K --> L[Top-K Recommendations]
+
+    L --> M[FastAPI]
+    M --> N[Redis Cache]
+    M --> O[Prometheus Monitoring]
+    M --> P[SQLite Feedback Log]
 ```
 
-The Content-aware serving version is `recsys_phase6_content_v1`. The original
-`recsys_baseline_v1` remains an immutable rollback snapshot.
+## Technology Stack
 
-The frozen three-channel baseline uses 16 ranking features; the content-aware
-ranker adds `content_score` and `content_rank` for a total of 18.
+| Category | Technologies |
+|---|---|
+| Programming Language | Python |
+| Deep Learning | PyTorch |
+| Machine Learning | LightGBM, Scikit-learn |
+| Vector Search | FAISS |
+| Recommendation Techniques | Two-Tower, ItemCF, TF-IDF |
+| Backend | FastAPI |
+| Caching | Redis |
+| Database | SQLite |
+| Monitoring | Prometheus, Grafana |
+| Deployment | Docker |
+| Testing | Pytest, Ruff |
 
-## Research Design
+## Dataset
 
-- Per-user temporal splits separate retrieval training, rank training,
-  validation, and test interactions.
-- Retrieval metrics use the complete training catalog rather than sampled
-  negatives.
-- TF-IDF vocabulary is fitted only on retrieval-training catalog items, while
-  the searchable matrix includes metadata-visible cold items.
-- A second evaluation uses pre-registered global cutoffs at 2016-01-01 and
-  2017-01-01.
-- A controlled three-seed ablation isolates logQ sampling correction. It
-  improves accuracy consistently but reduces catalog coverage and increases
-  popularity bias; both sides of the trade-off are reported.
-- Offline and serving code paths are checked for exact Top-10 parity.
+The original research implementation uses the public Amazon Reviews 2018 Video Games 5-core dataset.
 
-## Repository Guide
+Dataset sources:
 
-| Path | Purpose |
-| --- | --- |
-| `src/recsys/data` | Downloading, cleaning, metadata audit, temporal splits |
-| `src/recsys/retrieval` | Popularity, ItemCF, Two-Tower, FAISS, TF-IDF content |
-| `src/recsys/ranking` | Candidate fusion, feature generation, LambdaRank |
-| `src/recsys/serving` | API, cache, feedback, metrics, version resolution |
-| `configs` | Reproducible experiment and serving configuration |
-| `tests` | Unit, smoke, API, and leakage checks |
-| [results](results/README.md) | Experiment guide, research archive, and metrics |
-| `deploy/monitoring` | Prometheus and Grafana configuration |
-| [deploy](deploy/README.md) | Docker, API serving, and Ubuntu VM deployment |
+- [Amazon Video Games Interactions](https://mcauleylab.ucsd.edu/public_datasets/data/amazon_v2/categoryFilesSmall/Video_Games_5.json.gz)
+- [Amazon Product Metadata](https://mcauleylab.ucsd.edu/public_datasets/data/amazon_v2/metaFiles2/meta_Video_Games.json.gz)
 
-## Data
+Ratings of at least 3 are treated as positive implicit-feedback proxies.
 
-The formal experiment uses the public UCSD McAuley Lab Amazon Reviews 2018
-Video Games 5-core dataset:
+## Key Components
 
-- [Interactions](https://mcauleylab.ucsd.edu/public_datasets/data/amazon_v2/categoryFilesSmall/Video_Games_5.json.gz)
-- [Product metadata](https://mcauleylab.ucsd.edu/public_datasets/data/amazon_v2/metaFiles2/meta_Video_Games.json.gz)
+### 1. Two-Tower Neural Network
+Learns user and item representations independently and maps them into a shared embedding space.
 
-Ratings of at least 3 are treated as positive implicit-feedback proxies. They
-are not impressions, clicks, or purchases.
+### 2. FAISS
+Performs efficient nearest-neighbour similarity search over item embeddings.
 
-## Engineering Validation
+### 3. Collaborative Filtering
+Identifies item relationships using historical user interaction patterns.
 
-- `recsys_phase6_content_v1` contains checksumed Two-Tower, FAISS, TF-IDF, and
-  LambdaRank artifacts.
-- The Content-aware Docker stack was validated on an AWS Ubuntu host at port 8001
-  while the baseline remained healthy at port 8000.
-- Known-user, unknown-user fallback, invalid-parameter, metrics, Redis, and
-  health paths were exercised successfully.
-- A local one-process load test saturated around 11-15 QPS; P95 latency rose to
-  8.30 seconds at concurrency 50. This is reported as a limitation, not an SLA.
-- A candidate-budget sweep measured sequential mean latency of 22.30/22.56/22.91/25.14 ms
-  at budgets 50/100/200/400. At the current catalog size, the 200-candidate budget is a
-  reasonable accuracy/latency operating point; the sweep is host-specific, not a capacity claim.
+### 4. Content-Based Retrieval
+Uses TF-IDF representations of item metadata to retrieve relevant products, including items with limited interaction history.
 
-## Findings and Next Experiments
+### 5. Candidate Fusion
+Combines candidates from multiple retrieval channels using Reciprocal Rank Fusion (RRF).
 
-**Which new items does text search miss?** TF-IDF retrieved the held-out item
-in only one out of seven [strict cold-start cases](results/video_games_2018/phase6/content_experiment.json).
-I plan to group these cases by how much product text is available, then compare
-TF-IDF with sentence embeddings at the same retrieval budget.
+### 6. LightGBM LambdaRank
+Uses engineered user-item features to produce a final ranked recommendation list.
 
-**Can the GRU retain its recall gain while covering more of the catalog?**
-In the [Video Games comparison](results/video_games_2018/sequence/paired_comparison.json),
-the GRU improved Recall@100, but its top ten recommendations across users
-covered less than half the catalog. I'll repeat the comparison across several
-random seeds and test whether blending GRU and mean-pooling scores restores
-coverage without sacrificing recall.
+### 7. Recommendation API
+FastAPI exposes recommendation endpoints, while Redis supports caching and Prometheus supports monitoring.
 
-See [the full Chinese research report](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/final_research_report_zh.md) and
-[the serving guide](deploy/serving.md) for implementation and evaluation detail.
-For a candid comparison with stronger research and industry recommender
-projects, see the [reviewer audit](https://github.com/cez0729/two-stage-recommendation-system/blob/d214f59f74b688f7f5e490c6a125dc8e18847044/reports/reviewer_audit_en.md).
+## Repository Structure
+
+| Directory | Purpose |
+|---|---|
+| `src/recsys/data` | Dataset preparation and preprocessing |
+| `src/recsys/retrieval` | Candidate retrieval models |
+| `src/recsys/ranking` | Candidate fusion and ranking |
+| `src/recsys/serving` | API, caching and feedback |
+| `configs` | Experiment and serving configurations |
+| `tests` | Automated tests |
+| `results` | Experiment outputs and evaluation |
+| `deploy` | Deployment and monitoring configuration |
+| `scripts` | Experiment and execution scripts |
+
+## Evaluation Metrics
+
+The recommendation pipeline is designed to be evaluated using:
+
+- Recall@K
+- Precision@K
+- NDCG@K
+- Catalog Coverage
+- Candidate Retrieval Recall
+- API Latency
+- Throughput
+
+Original upstream research reports a four-channel Candidate Recall@200 of 24.20% and content-aware validation NDCG@10 of 3.85%. These are upstream-reported results and have not yet been independently reproduced in this repository.
+
+## Future Improvements
+
+The following are planned areas of investigation:
+
+- Improve cold-start recommendations.
+- Experiment with sentence embeddings for content retrieval.
+- Explore sequential recommendation models.
+- Improve recommendation diversity and catalogue coverage.
+- Evaluate retrieval and ranking performance under different candidate budgets.
+- Benchmark API latency and throughput.
+- Extend automated testing and deployment validation.
+
+## Acknowledgements
+
+This project uses the open-source foundation of:
+
+[two-stage-recommendation-system](https://github.com/cez0729/two-stage-recommendation-system)
+
+The original implementation, research, and contributions are credited to the upstream project contributors.
+
+The original MIT licence and copyright notice are preserved in this repository.
+
+## Licence
+
+This project retains the MIT licence from the upstream repository. Refer to the [LICENSE](LICENSE) file for the complete licence terms and copyright notice.
