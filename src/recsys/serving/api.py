@@ -1,9 +1,11 @@
-"""FastAPI surface for recommendations, metrics, and feedback events."""
+
+"""FastAPI surface for recommendations, product catalogue, metrics, and feedback."""
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -12,6 +14,7 @@ from typing import Any, Literal
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
@@ -50,6 +53,7 @@ def _percentiles(values: list[float]) -> tuple[float, float]:
 def _prometheus(metrics: dict[str, Any], model_version: str) -> str:
     p50, p95 = _percentiles(metrics["latency_ms"])
     escaped_version = model_version.replace("\\", "\\\\").replace('"', '\\"')
+
     lines = [
         "# HELP recsys_request_count Total recommendation requests.",
         "# TYPE recsys_request_count counter",
@@ -71,18 +75,19 @@ def _prometheus(metrics: dict[str, Any], model_version: str) -> str:
         "# HELP recsys_stage_latency_seconds Recommendation pipeline stage latency.",
         "# TYPE recsys_stage_latency_seconds gauge",
     ]
+
     for stage, values in sorted(metrics["stage_latency_ms"].items()):
         stage_p50, stage_p95 = _percentiles(values)
-        lines.extend(
-            [
-                f'recsys_stage_latency_seconds{{stage="{stage}",quantile="0.5"}} '
-                f"{stage_p50:.6f}",
-                f'recsys_stage_latency_seconds{{stage="{stage}",quantile="0.95"}} '
-                f"{stage_p95:.6f}",
-            ]
-        )
+        lines.extend([
+            f'recsys_stage_latency_seconds{{stage="{stage}",quantile="0.5"}} '
+            f"{stage_p50:.6f}",
+            f'recsys_stage_latency_seconds{{stage="{stage}",quantile="0.95"}} '
+            f"{stage_p95:.6f}",
+        ])
+
     candidate_values = metrics["candidate_count"]
     latest_candidate_count = candidate_values[-1] if candidate_values else 0
+
     lines.extend([
         "# HELP recsys_candidate_count Candidate pool size of the latest traced request.",
         "# TYPE recsys_candidate_count gauge",
@@ -90,6 +95,7 @@ def _prometheus(metrics: dict[str, Any], model_version: str) -> str:
         "# TYPE recsys_model_version_info gauge",
         f'recsys_model_version_info{{version="{escaped_version}"}} 1',
     ])
+
     return "\n".join(lines) + "\n"
 
 
@@ -101,25 +107,54 @@ def create_app(
     feedback_store: SQLiteFeedbackStore | None = None,
 ) -> FastAPI:
     """Create an app; expensive model loading happens exactly once per app."""
-    config_path = config_path or os.getenv("RECSYS_CONFIG", "configs/serving.yaml")
-    feedback_path = os.getenv("FEEDBACK_DB_PATH", "data/feedback/events.db")
+
+    config_path = config_path or os.getenv(
+        "RECSYS_CONFIG", "configs/serving.yaml"
+    )
+    feedback_path = os.getenv(
+        "FEEDBACK_DB_PATH", "data/feedback/events.db"
+    )
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         if application.state.pipeline is None:
             application.state.pipeline = ServingPipeline.from_yaml(config_path)
+
         if application.state.cache is None:
             redis_url = os.getenv("REDIS_URL")
             if redis_url:
-                application.state.cache = RedisCache(redis_url, ttl_seconds=300)
+                application.state.cache = RedisCache(
+                    redis_url, ttl_seconds=300
+                )
+
         if application.state.feedback_store is None:
-            application.state.feedback_store = SQLiteFeedbackStore(feedback_path)
+            application.state.feedback_store = SQLiteFeedbackStore(
+                feedback_path
+            )
+
         yield
 
-    app = FastAPI(title="Two-stage Recommendation Demo", version="v1", lifespan=lifespan)
+    app = FastAPI(
+        title="Two-stage Recommendation Demo",
+        version="v1",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+        ],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     app.state.pipeline = pipeline
     app.state.cache = cache
     app.state.feedback_store = feedback_store
+
     app.state.metrics = {
         "request_count": 0,
         "error_count": 0,
@@ -132,128 +167,526 @@ def create_app(
         "candidate_count": [],
     }
 
+    # ---------------------------------------------------------
+    # PRODUCT SERIALIZATION
+    # ---------------------------------------------------------
+
+
+    def product_payload(item_idx: Any, row: Any) -> dict[str, Any]:
+        """Convert a catalogue row into JSON-safe product data."""
+
+        def safe_number(value: Any) -> float | None:
+            try:
+                number = float(value)
+                return number if math.isfinite(number) else None
+            except (TypeError, ValueError):
+                return None
+
+        image_url = row.get("image_url")
+        if not isinstance(image_url, str) or not image_url.startswith("https://"):
+            image_url = None
+
+        return {
+            "item_idx": int(item_idx),
+            "item_id": str(row.get("item_id", "")),
+            "title": str(row.get("title", "")),
+            "category": str(row.get("category", "Unknown")),
+            "price": safe_number(row.get("price")),
+            "avg_rating": safe_number(row.get("avg_rating")),
+            "rating_number": safe_number(row.get("rating_number")),
+            "image_url": image_url,
+        }
+
+
+    # ---------------------------------------------------------
+    # HEALTH
+    # ---------------------------------------------------------
+
     @app.get("/health")
     def health() -> dict[str, Any]:
         active_pipeline = app.state.pipeline
         active_cache = app.state.cache
+
         return {
             "status": "ok",
             "version": getattr(active_pipeline, "model_version", "v1"),
             "model_loaded": active_pipeline is not None,
-            "catalog_size": active_pipeline.catalog_size if active_pipeline else 0,
-            "redis_available": active_cache.ping() if active_cache else False,
+            "catalog_size": (
+                active_pipeline.catalog_size if active_pipeline else 0
+            ),
+            "redis_available": (
+                active_cache.ping() if active_cache else False
+            ),
             "feedback_store": app.state.feedback_store is not None,
         }
+
+    # ---------------------------------------------------------
+    # PRODUCT CATEGORIES
+    # Register before /products/{item_id}
+    # ---------------------------------------------------------
+
+    @app.get("/products/categories")
+    def product_categories() -> list[dict[str, Any]]:
+        active_pipeline = app.state.pipeline
+
+        if active_pipeline is None:
+            raise HTTPException(
+                status_code=503,
+                detail="model_not_loaded",
+            )
+
+        items = active_pipeline.item_rows
+
+        counts = (
+            items["category"]
+            .fillna("Unknown")
+            .astype(str)
+            .value_counts()
+            .sort_values(ascending=False)
+        )
+
+        return [
+            {
+                "name": str(name),
+                "count": int(count),
+            }
+            for name, count in counts.items()
+        ]
+
+    # ---------------------------------------------------------
+    # PRODUCT CATALOGUE
+    # ---------------------------------------------------------
+
+    @app.get("/products")
+    def list_products(
+        q: str | None = Query(default=None, max_length=200),
+        category: str | None = Query(default=None, max_length=100),
+        sort: Literal[
+            "featured",
+            "price-asc",
+            "price-desc",
+            "rating-desc",
+            "reviews-desc",
+        ] = "featured",
+        page: int = Query(default=1, ge=1),
+        page_size: int = Query(default=24, ge=1, le=100),
+    ) -> dict[str, Any]:
+
+        active_pipeline = app.state.pipeline
+
+        if active_pipeline is None:
+            raise HTTPException(
+                status_code=503,
+                detail="model_not_loaded",
+            )
+
+        items = active_pipeline.item_rows.copy()
+
+        # Search product title and product identifier.
+        if q and q.strip():
+            search = q.strip()
+
+            title_match = items["title"].astype(str).str.contains(
+                search,
+                case=False,
+                regex=False,
+                na=False,
+            )
+
+            id_match = items["item_id"].astype(str).str.contains(
+                search,
+                case=False,
+                regex=False,
+                na=False,
+            )
+
+            items = items[title_match | id_match]
+
+        # Filter by category.
+        if category:
+            items = items[
+                items["category"]
+                .fillna("Unknown")
+                .astype(str)
+                .str.casefold()
+                == category.strip().casefold()
+            ]
+
+        # Sorting.
+        if sort == "price-asc":
+            items = items.sort_values(
+                "price",
+                ascending=True,
+                na_position="last",
+            )
+
+        elif sort == "price-desc":
+            items = items.sort_values(
+                "price",
+                ascending=False,
+                na_position="last",
+            )
+
+        elif sort == "rating-desc":
+            items = items.sort_values(
+                "avg_rating",
+                ascending=False,
+                na_position="last",
+            )
+
+        elif sort == "reviews-desc":
+            items = items.sort_values(
+                "rating_number",
+                ascending=False,
+                na_position="last",
+            )
+
+        else:
+            items = items.sort_values(
+                ["rating_number", "avg_rating"],
+                ascending=[False, False],
+                na_position="last",
+            )
+
+        # Pagination.
+        total = len(items)
+        start = (page - 1) * page_size
+        selected = items.iloc[start:start + page_size]
+
+        return {
+            "items": [
+                product_payload(item_idx, row)
+                for item_idx, row in selected.iterrows()
+            ],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    # ---------------------------------------------------------
+    # SIMILAR PRODUCTS
+    # ---------------------------------------------------------
+
+    @app.get("/products/{item_id}/similar")
+    def similar_products(
+        item_id: str,
+        k: int = Query(default=10, ge=1, le=50),
+    ) -> list[dict[str, Any]]:
+
+        active_pipeline = app.state.pipeline
+
+        if active_pipeline is None:
+            raise HTTPException(
+                status_code=503,
+                detail="model_not_loaded",
+            )
+
+        items = active_pipeline.item_rows
+
+        matches = items[
+            items["item_id"].astype(str) == item_id
+        ]
+
+        if matches.empty:
+            raise HTTPException(
+                status_code=404,
+                detail="product_not_found",
+            )
+
+        item_idx = matches.index[0]
+        category = matches.iloc[0]["category"]
+
+        related = items[
+            (
+                items["category"].fillna("Unknown")
+                == category if category is not None else
+                items["category"].isna()
+            )
+            & (items.index != item_idx)
+        ]
+
+        related = related.sort_values(
+            ["avg_rating", "rating_number"],
+            ascending=[False, False],
+            na_position="last",
+        ).head(k)
+
+        return [
+            product_payload(idx, row)
+            for idx, row in related.iterrows()
+        ]
+
+    # ---------------------------------------------------------
+    # SINGLE PRODUCT DETAILS
+    # ---------------------------------------------------------
+
+    @app.get("/products/{item_id}")
+    def get_product(item_id: str) -> dict[str, Any]:
+
+        active_pipeline = app.state.pipeline
+
+        if active_pipeline is None:
+            raise HTTPException(
+                status_code=503,
+                detail="model_not_loaded",
+            )
+
+        items = active_pipeline.item_rows
+
+        matches = items[
+            items["item_id"].astype(str) == item_id
+        ]
+
+        if matches.empty:
+            raise HTTPException(
+                status_code=404,
+                detail="product_not_found",
+            )
+
+        item_idx = matches.index[0]
+
+        return product_payload(
+            item_idx,
+            matches.iloc[0],
+        )
+
+    # ---------------------------------------------------------
+    # PERSONALIZED RECOMMENDATIONS
+    # ---------------------------------------------------------
 
     @app.get("/recommend/{user_id}")
     def recommend(
         user_id: str,
         k: int = Query(default=10, ge=1, le=50),
     ) -> dict[str, Any]:
+
         started = perf_counter()
         app.state.metrics["request_count"] += 1
+
         active_pipeline = app.state.pipeline
+
         if active_pipeline is None:
-            raise HTTPException(status_code=503, detail="model_not_loaded")
-        model_version = str(getattr(active_pipeline, "model_version", "v1"))
+            raise HTTPException(
+                status_code=503,
+                detail="model_not_loaded",
+            )
+
+        model_version = str(
+            getattr(active_pipeline, "model_version", "v1")
+        )
+
         request_id = str(uuid4())
         key = f"rec:{model_version}:{user_id}:{k}"
         active_cache = app.state.cache
+
         if active_cache:
             cached = active_cache.get(key)
+
             if cached is not None:
                 app.state.metrics["cache_hit"] += 1
-                app.state.metrics["fallback_count"] += int(cached.get("fallback", False))
+                app.state.metrics["fallback_count"] += int(
+                    cached.get("fallback", False)
+                )
                 app.state.metrics["recommendation_count"] += len(
                     cached.get("recommendations", [])
                 )
-                app.state.metrics["latency_ms"].append((perf_counter() - started) * 1000)
-                LOGGER.info(json.dumps({"event": "recommend", "request_id": request_id,
-                                        "user_id": user_id, "k": k, "cache_hit": True}))
+                app.state.metrics["latency_ms"].append(
+                    (perf_counter() - started) * 1000
+                )
+
+                LOGGER.info(json.dumps({
+                    "event": "recommend",
+                    "request_id": request_id,
+                    "user_id": user_id,
+                    "k": k,
+                    "cache_hit": True,
+                }))
+
                 return cached
+
             app.state.metrics["cache_miss"] += 1
+
         try:
             trace: dict[str, float | int | bool] = {}
-            traced_recommend = getattr(active_pipeline, "recommend_with_trace", None)
+
+            traced_recommend = getattr(
+                active_pipeline,
+                "recommend_with_trace",
+                None,
+            )
+
             if callable(traced_recommend):
-                recommendation_items, trace = traced_recommend(user_id, k)
+                recommendation_items, trace = traced_recommend(
+                    user_id, k
+                )
             else:
-                recommendation_items = active_pipeline.recommend(user_id, k)
-            recommendations = [item.__dict__ for item in recommendation_items]
-            known_histories = getattr(active_pipeline, "histories", None)
-            inferred_fallback = known_histories is not None and str(user_id) not in known_histories
-            is_fallback = bool(trace.get("fallback", inferred_fallback))
+                recommendation_items = active_pipeline.recommend(
+                    user_id, k
+                )
+
+            recommendations = [
+                item.__dict__
+                for item in recommendation_items
+            ]
+
+            known_histories = getattr(
+                active_pipeline,
+                "histories",
+                None,
+            )
+
+            inferred_fallback = (
+                known_histories is not None
+                and str(user_id) not in known_histories
+            )
+
+            is_fallback = bool(
+                trace.get("fallback", inferred_fallback)
+            )
+
             for stage, value in trace.items():
                 if stage not in TRACE_METADATA:
-                    app.state.metrics["stage_latency_ms"].setdefault(stage, []).append(
-                        float(value)
-                    )
+                    app.state.metrics["stage_latency_ms"].setdefault(
+                        stage, []
+                    ).append(float(value))
+
             if "candidate_count" in trace:
-                app.state.metrics["candidate_count"].append(int(trace["candidate_count"]))
+                app.state.metrics["candidate_count"].append(
+                    int(trace["candidate_count"])
+                )
+
             app.state.metrics["fallback_count"] += int(is_fallback)
-            app.state.metrics["recommendation_count"] += len(recommendations)
+            app.state.metrics["recommendation_count"] += len(
+                recommendations
+            )
+
             result: dict[str, Any] = {
                 "user_id": user_id,
                 "k": k,
                 "recommendations": recommendations,
             }
-            # Keep stub-based tests backward compatible; real serving always has metadata.
+
+            # Keep stub-based tests backward compatible.
             if hasattr(active_pipeline, "model_version"):
                 result.update({
                     "request_id": request_id,
                     "model_version": model_version,
                     "fallback": is_fallback,
                 })
+
             if active_cache:
                 active_cache.set(key, result)
+
             return result
+
         except Exception as exc:
             app.state.metrics["error_count"] += 1
-            raise HTTPException(status_code=500, detail="recommendation_failed") from exc
+
+            raise HTTPException(
+                status_code=500,
+                detail="recommendation_failed",
+            ) from exc
+
         finally:
             elapsed = (perf_counter() - started) * 1000
+
             app.state.metrics["latency_ms"].append(elapsed)
-            LOGGER.info(json.dumps({"event": "recommend", "request_id": request_id,
-                                    "user_id": user_id, "k": k, "cache_hit": False,
-                                    "latency_ms": elapsed,
-                                    "stage_latency_ms": {
-                                        key: value for key, value in trace.items()
-                                        if key not in TRACE_METADATA
-                                    } if "trace" in locals() else {},
-                                    "candidate_count": trace.get("candidate_count")
-                                    if "trace" in locals() else None,
-                                    "fallback": trace.get("fallback")
-                                    if "trace" in locals() else None}))
+
+            LOGGER.info(json.dumps({
+                "event": "recommend",
+                "request_id": request_id,
+                "user_id": user_id,
+                "k": k,
+                "cache_hit": False,
+                "latency_ms": elapsed,
+                "stage_latency_ms": {
+                    key: value
+                    for key, value in trace.items()
+                    if key not in TRACE_METADATA
+                } if "trace" in locals() else {},
+                "candidate_count": (
+                    trace.get("candidate_count")
+                    if "trace" in locals() else None
+                ),
+                "fallback": (
+                    trace.get("fallback")
+                    if "trace" in locals() else None
+                ),
+            }))
+
+    # ---------------------------------------------------------
+    # FEEDBACK EVENTS
+    # ---------------------------------------------------------
 
     @app.post("/events")
     def events(event: FeedbackEvent) -> dict[str, Any]:
+
         event_id = event.event_id or str(uuid4())
+
         payload = event.model_dump()
         payload["event_id"] = event_id
         payload["timestamp"] = event.timestamp.isoformat()
+
         try:
             inserted = app.state.feedback_store.write(payload)
+
         except Exception:
             LOGGER.exception("feedback_write_failed")
-            return {"accepted": False, "event_id": event_id, "error": "feedback_write_failed"}
-        return {"accepted": True, "inserted": inserted, "event_id": event_id}
+
+            return {
+                "accepted": False,
+                "event_id": event_id,
+                "error": "feedback_write_failed",
+            }
+
+        return {
+            "accepted": True,
+            "inserted": inserted,
+            "event_id": event_id,
+        }
+
+    # ---------------------------------------------------------
+    # METRICS
+    # ---------------------------------------------------------
 
     @app.get("/metrics")
-    def metrics(format: str | None = Query(default=None)) -> Any:
+    def metrics(
+        format: str | None = Query(default=None),
+    ) -> Any:
+
         active_pipeline = app.state.pipeline
-        model_version = str(getattr(active_pipeline, "model_version", "v1"))
+
+        model_version = str(
+            getattr(active_pipeline, "model_version", "v1")
+        )
+
         current = app.state.metrics
-        p50_seconds, p95_seconds = _percentiles(current["latency_ms"])
+
+        p50_seconds, p95_seconds = _percentiles(
+            current["latency_ms"]
+        )
+
         stage_latency = {}
-        for stage, values in sorted(current["stage_latency_ms"].items()):
-            stage_p50_seconds, stage_p95_seconds = _percentiles(values)
+
+        for stage, values in sorted(
+            current["stage_latency_ms"].items()
+        ):
+            stage_p50_seconds, stage_p95_seconds = _percentiles(
+                values
+            )
+
             stage_latency[stage] = {
                 "p50": stage_p50_seconds * 1000.0,
                 "p95": stage_p95_seconds * 1000.0,
             }
+
         candidate_values = current["candidate_count"]
+
         if format == "prometheus":
-            return PlainTextResponse(_prometheus(current, model_version))
+            return PlainTextResponse(
+                _prometheus(current, model_version)
+            )
+
         return {
             "request_count": current["request_count"],
             "error_count": current["error_count"],
@@ -264,7 +697,9 @@ def create_app(
             "latency_ms_p50": p50_seconds * 1000.0,
             "latency_ms_p95": p95_seconds * 1000.0,
             "stage_latency_ms": stage_latency,
-            "candidate_count_latest": candidate_values[-1] if candidate_values else 0,
+            "candidate_count_latest": (
+                candidate_values[-1] if candidate_values else 0
+            ),
             "model_version": model_version,
         }
 

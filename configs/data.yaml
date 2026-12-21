@@ -23,6 +23,7 @@ dataset:
     price: price
     avg_rating: average_rating
     rating_number: rating_number
+    image_url: images
 
   min_rating: 3.0
   deduplicate_user_item: true

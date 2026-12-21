@@ -143,20 +143,70 @@ def clean_interactions(
     return frame, stats
 
 
+def _extract_image_url(images: Any) -> str | None:
+    """Extract the best available product image URL from Amazon metadata."""
+    if not isinstance(images, list) or not images:
+        return None
+
+    # Prefer the main product image.
+    main_images = [
+        image for image in images
+        if isinstance(image, dict) and image.get("variant") == "MAIN"
+    ]
+
+    candidates = main_images or [
+        image for image in images if isinstance(image, dict)
+    ]
+
+    if not candidates:
+        return None
+
+    image = candidates[0]
+
+    for field in ["large", "hi_res", "thumb"]:
+        url = image.get(field)
+        if isinstance(url, str) and url.startswith("https://"):
+            return url
+
+    return None
+
+
 def _clean_items(raw: pd.DataFrame, item_mapping: pd.DataFrame) -> pd.DataFrame:
     items = raw.copy()
-    items = items.dropna(subset=["item_id"]).drop_duplicates(subset=["item_id"], keep="first")
+
+    items = items.dropna(subset=["item_id"])
+    items = items.drop_duplicates(subset=["item_id"], keep="first")
     items["item_id"] = items["item_id"].astype(str)
+
     items["title"] = items["title"].fillna("").astype(str)
     items["category"] = items["category"].fillna("Unknown").astype(str)
+
     for column in ["price", "avg_rating", "rating_number"]:
+        if column not in items:
+            items[column] = None
         items[column] = pd.to_numeric(items[column], errors="coerce")
+
+    if "image_url" not in items:
+        items["image_url"] = None
+
+    items["image_url"] = items["image_url"].map(_extract_image_url)
+
     items = item_mapping.merge(items, on="item_id", how="left")
+
     items["title"] = items["title"].fillna("")
     items["category"] = items["category"].fillna("Unknown")
+
     columns = [
-        "item_idx", "item_id", "title", "category", "price", "avg_rating", "rating_number"
+        "item_idx",
+        "item_id",
+        "title",
+        "category",
+        "price",
+        "avg_rating",
+        "rating_number",
+        "image_url",
     ]
+
     return items[columns]
 
 
