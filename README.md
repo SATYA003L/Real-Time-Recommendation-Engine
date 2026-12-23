@@ -492,3 +492,7 @@ The original project contributors are credited for their research and implementa
 ## License
 
 This project retains the MIT License. See [LICENSE](LICENSE) for details.
+
+## Repository guidance
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
